@@ -1,0 +1,20 @@
+{
+  "mapping": {
+    "CH1": ["0011280", "0011389", "0013567"],
+    "CH3": ["0010506", "0011868", "0014540"]
+  },
+  "vcc_mapping": {
+    "CH2": ["0011280", "0011389", "0013567"],
+    "CH4": ["0010506", "0011868", "0014540"]
+  },
+  "roles": {"CH1": "ACC", "CH2": "VCC", "CH3": "ACC", "CH4": "VCC"},
+  "unresolved": [],
+  "evidence": {
+    "CH1": "ACC 5초 차단: 0011389/0011280 종료 후 재부팅, 0013567 은 당시 GUARD 86400 이라 Guard 전환(로그 01:14:29Z)",
+    "CH3": "ACC 5초 차단: 0010506/0011868/0014540 종료 후 재부팅",
+    "CH2": "Guard 상태 0013567 이 CH2 OFF 즉시 adb 소실, ACC 만 켠 동안 3대 꺼짐, CH2 ON 시 부팅",
+    "CH4": "11:34 ACC 켠 상태에서 CH4 3초 차단 -> 3대 모두 B+ 소실 감지 정상 종료(dr_app [POWER_OFF_info] 약 4초, PM: POWER OFF by RAW_XVDD_SHD), CH4 복귀 후 자동 부팅(System turned on by ACC ON). 확정"
+  },
+  "at": "2026-11-24 10:30",
+  "previous": "2026-10-20 실측(CH1=ch1 ACC, CH2=ch2 ACC) 은 backups/pdu_accvcc_20261124/config/pdu_map.json"
+}

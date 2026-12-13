@@ -1,0 +1,82 @@
+# 전 테스트 공통 금지 패턴.
+#
+# 개별 TC 가 아무것도 하지 않아도 이 패턴들이 자동으로 검사된다.
+# 회귀 검출력의 대부분이 여기서 나온다.
+#
+# 주의: 새 패턴을 넣기 전에 반드시 기존 캡처 로그로 먼저 돌려본다.
+#       정상 상태에서 이미 나오는 패턴을 넣으면 100% 실패한다.
+
+forbidden:
+  - pattern: "Kernel panic"
+    desc: "커널 패닉"
+  - pattern: "Unable to handle kernel"
+    desc: "커널 메모리 접근 오류"
+  - pattern: "Out of memory: Kill"
+    desc: "OOM killer 동작"
+  - pattern: "watchdog: BUG: soft lockup"
+    desc: "소프트 락업"
+  - pattern: "Call trace:"
+    desc: "커널 스택 트레이스"
+  - pattern: "Reboot failed"
+    desc: "재부팅 실패 후 halt"
+  - pattern: "Segmentation fault"
+    desc: "프로세스 크래시"
+  - pattern: "Tombstone written"
+    desc: "네이티브 크래시"
+  # XVD302 전용. 앱이 자체 SEGV 핸들러로 찍는 줄('SEGV: pid is 1640 : name is Int-normal'). 이 줄이 나오면 dr_app 이
+  # 종료(return code 255)되고 시스템이 재부팅한다. 커널의 'Segmentation fault' 는 이 경로에서 안 찍힌다.
+  # 2026-10-23 실측: 저장된 하네스 로그 54개 파일(41만 줄)에서 이 패턴은 XVD-017 중 0011868 의 Guard 진입 크래시 1건뿐.
+  # 셸 reboot 자극 TC 에서도 나오면 안 되는 줄이다(과거 reboot 로그에는 없었다) → reboot_stimulus 는 제외하지 않는다.
+  # signal_stimulus: kill -FPE 로 앱을 재시작시키는 TC(XVD-022). 핸들러가 sig 8 에도 'SEGV: pid is <pid> : name is dr_app'
+  # 을 찍는다(2026-11-23 0011280 실측, PID 유지·재부팅 없음). 그 TC 는 sig 8 외 시그널, dr_app 외 스레드 SEGV,
+  # 'dr_app is terminated', BOOT 를 자체 ABSENT 로 따로 잡는다.
+  - pattern: "SEGV: pid is"
+    desc: "앱 SEGV 핸들러(dr_app 크래시 후 종료)"
+    skip_tags: [signal_stimulus]
+  # XVD302 전용. 직전 종료가 정상이면 'PRE BOOT: KERNEL SHUTDOWN NORMAL' 만 찍힌다.
+  # 아래 두 줄은 MICOM 이 비정상 종료로 본 뒤 부팅에서 찍힌다.
+  #   PrevShutdown by MICOM WATCHDOG  : 기기가 멈춰서 MICOM 워치독이 리셋 (0010506 에서 2026-10-13 07:00,
+  #                                     10-14 23:52 실제 발생 - 과거 로그 200시간 중 2회)
+  #   PrevShutdown by SW FAULT        : dr_app 이 비정상 종료 ('drapp crash')
+  # skip_tags: 이 태그가 붙은 TC 에서는 검사하지 않는다. 셸 reboot 은 정상 종료 경로가 아니라서
+  # (6대 실측: 첫 reboot 은 4대 MICOM WATCHDOG + 2대 SW FAULT, 두 번째 reboot 은 6대 모두 SW FAULT)
+  # 'reboot_stimulus' TC 에서는 이 패턴이 자극의 성질로 나올 수 있다.
+  - pattern: "PrevShutdown by (MICOM WATCHDOG|SW FAULT)"
+    desc: "직전 종료가 비정상(MICOM 워치독 / SW FAULT)"
+    skip_tags: [reboot_stimulus]
+  - pattern: '\(LogWriter\) WATCHDOG'
+    desc: "WATCHDOG 이벤트 기록(비정상 재부팅)"
+    skip_tags: [reboot_stimulus]
+
+  # ---- XVD302 완료 결함의 크래시/재부팅 서명 (2026-11-23 추가) ----
+  # QA 놓친 결함 분석에서 "재현이 어려웠다"·"재발"로 분류된 ON/OFF·하이로딩 크래시들의 로그 문구.
+  # 별도 TC 로는 재현이 안 되니, 어떤 TC 에서든 이 줄이 나오면 실패로 잡는다.
+  # 2026-11-23 실측: 2.x 상시 로그 + 하네스 로그 98개 파일(468만 줄)에서 아래 12종 모두 0건.
+  # 넣지 않은 것:
+  #   'fail to ivAdas'  - 2.x 에서 전 기기 상시 출력(635건). XVD-010 이 따로 FAIL 로 잡고 있다.
+  #   'thread is hang N sec' 전체 - 10 sec 줄은 정상 동작 중에도 가끔 나온다
+  #                     (NETWORK 10 sec, 셸 reboot 뒤 Disk Recovery 중 MAIN 10 sec). 재부팅 직전 단계인 60 sec 만 넣는다.
+  - pattern: "by No video frame"
+    desc: "영상 프레임 끊김으로 재부팅 (XVD302-408, 425, 477)"
+  - pattern: "No video frame from SDK"
+    desc: "SDK 영상 프레임 없음 (XVD302-383)"
+  - pattern: "Internal data stream error"
+    desc: "GStreamer 스트림 에러로 재부팅 (XVD302-366)"
+  - pattern: "Watchdog bark"
+    desc: "커널 워치독 bark (XVD302-268)"
+  - pattern: "QuecCamEvent Error by various reason"
+    desc: "카메라 이벤트 에러 (XVD302-67)"
+  - pattern: "by SOF freeze"
+    desc: "카메라 SOF freeze 로 재부팅 (XVD302-365)"
+  - pattern: 'GstBuffer \d+ size alloc fail'
+    desc: "GstBuffer 할당 실패로 재부팅 (XVD302-229)"
+  - pattern: "thread is hang 60 sec"
+    desc: "스레드 hang 60초, 재부팅 직전 (XVD302-103, 179, 185)"
+  - pattern: "thread hang! system reboot"
+    desc: "스레드 hang 으로 시스템 재부팅 (XVD302-173)"
+  - pattern: "SD WRITE FAIL"
+    desc: "SD 쓰기 실패 (XVD302-261)"
+  - pattern: '\(LogWriter\) BUFFER_FULL'
+    desc: "로그 버퍼 가득 참 (XVD302-82)"
+  - pattern: "get ready to turn OFF"
+    desc: "발열로 ADAS/DSM 종료 준비 (XVD302-81)"

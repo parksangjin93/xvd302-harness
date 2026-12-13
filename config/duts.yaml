@@ -1,0 +1,88 @@
+# XVD302 DUT 정의 (adb).
+#
+# 시리얼은 `adb devices` 의 첫 열이다. 제품 구분(XVD-302 / XVD-302X)은 로그의
+# RecorderFWVersion / FW_VERSION 줄로 한다 (버전 끝이 X 이면 XVD-302X).
+#
+# PDU 배선 (2026-11-24 사용자 재배선, ACC 5초 차단·VCC 차단으로 실측 확인):
+#   CH1 XVD302 ACC -> ch1 그룹 (#1 0011389, #2 0013567, #4 0011280)
+#   CH2 XVD302 VCC -> ch1 그룹 (B+ 상시전원)
+#   CH3 XVD302 ACC -> ch2 그룹 (#5 0010506, #8 0011868, #9 0014540)
+#   CH4 XVD302 VCC -> ch2 그룹 (B+ 상시전원)
+# VCC 를 ACC 켠 채로 끊으면 기기가 B+ 소실을 감지해 약 4초 만에 스스로 정상 종료한다
+# (dr_app [POWER_OFF_info], PM: POWER OFF by RAW_XVDD_SHD). adb 는 3초 시점엔 아직 살아 있다.
+# 한 채널에 3대가 묶여 있다. ACC 를 끊으면 같은 그룹의 3대가 같이 반응한다.
+# 그래서 ACC 자극은 DUT 단위가 아니라 group 단위다.
+#   pdu_channel = 그 그룹의 ACC 채널 (ACC_BLINK/ACC_CYCLE 이 끊는 채널)
+#   vcc_channel = 그 그룹의 VCC 채널 (시트 POWER_CYCLE 과 adb 자동 복구 때만 끊는다)
+# (2026-10-20 ~ 11-24 이전 배선: CH1 = ch1 ACC, CH2 = ch2 ACC. 백업 backups\pdu_accvcc_20261124)
+#
+# ★ ACC 차단 시 동작은 GUARD_MODE_TIMEOUT 에 달렸다: 0 이면 종료, 86400 이면 Guard.
+# ★ 콜드부트는 ACC OFF -> VCC OFF -> 대기 -> ACC ON -> VCC ON (VCC 를 맨 마지막에, 2026-11-24 사용자 결정).
+#   ch2 그룹은 'VCC ON -> ACC ON' 으로는 부팅하지 않은 적이 있고, ACC 켠 상태에서 VCC 를 넣으면 두 그룹 모두 부팅했다.
+
+pdu:
+  # 2026-11-23: PDU 제어가 CoTermPowerMon.exe(8765) 에서 CoTerm 본체(CoTerm_psj_20261006.exe, CoTerm.ini [MCP] PORT=8767)로
+  # 옮겨짐. PC 재부팅 후 8765 가 없어 run_all 이 'PDU 서버 응답 없음' 으로 멈췄던 것을 보고 변경(crx-harness 와 같음).
+  url: "http://127.0.0.1:8767/mcp/PDU"
+  timeout_s: 5.0
+  min_gap_s: 0.15
+  verify_timeout_s: 3.0
+  # 하니스가 건드려도 되는 채널. CRX 계열 CH5~8 은 제외.
+  # (코드에서도 harness/pdu.py 의 DEFAULT_ALLOWED_CHANNELS 가 {1, 2, 3, 4} 로 막고 있다.)
+  allowed_channels: [1, 2, 3, 4]
+  # 3단계(2026-11-24): TC 뒤 adb 가 안 돌아오면 그룹 콜드부트로 살린다(run_group.recover_group).
+  recovery:
+    enabled: true
+    adb_wait_s: 180          # TC 가 끝난 뒤 adb 를 이만큼 기다린다 (보통 재부팅은 30초 안에 돌아옴)
+    acc_pre_s: 20            # 복구 콜드부트: ACC OFF 후 VCC 끊기 전 대기
+    vcc_off_s: 10            # VCC 를 끊어 두는 시간
+    boot_wait_s: 300         # 복구 후 adb 를 기다리는 시간
+    settle_uptime_s: 90      # 복구 후 그룹 전체의 uptime 이 이만큼 될 때까지 기다린 뒤 다음 TC 로 간다 (0 = 안 기다림)
+    max_per_run: 3           # 실행 한 번에 그룹당 최대 복구 횟수 (반복 고장 시 무한 재시작 방지)
+    power_cycle_pre_s: 30    # 시트 POWER_CYCLE: ACC OFF 후 VCC 끊기 전 대기(정상 종료 시간)
+
+defaults:
+  product: XVD
+  boot_done_pattern: '\(LogWriter\) BOOT'
+  boot_timeout_s: 240
+  shutdown_pattern: '\(LogWriter\) SHUTDOWN'
+  shutdown_timeout_s: 150
+  default_timeout_s: 60
+  app_process: dr_app
+  # 채널 별칭 대조(부분 일치, 대소문자 무시). 배선/설정이 어긋나면 실행 전에 멈춘다.
+  pdu_alias: "XVD302 ACC"
+  vcc_alias: "XVD302 VCC"
+
+duts:
+  - name: xvd_0011280        # #4
+    serial: "0011280"
+    pdu_channel: 1
+    vcc_channel: 2
+    group: ch1
+  - name: xvd_0011389        # #1
+    serial: "0011389"
+    pdu_channel: 1
+    vcc_channel: 2
+    group: ch1
+  - name: xvd_0013567        # #2
+    serial: "0013567"
+    pdu_channel: 1
+    vcc_channel: 2
+    group: ch1
+
+  - name: xvd_0010506        # #5
+    serial: "0010506"
+    pdu_channel: 3
+    vcc_channel: 4
+    group: ch2
+  - name: xvd_0011868        # #8
+    serial: "0011868"
+    pdu_channel: 3
+    vcc_channel: 4
+    group: ch2
+  # products.json 의 XVD-302X deviceId(352466740014540)와 끝자리가 같다.
+  - name: xvd_0014540        # #9
+    serial: "0014540"
+    pdu_channel: 3
+    vcc_channel: 4
+    group: ch2

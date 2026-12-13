@@ -1,0 +1,14 @@
+# 실행 결과·장비 로그 샘플은 올리지 않는다
+artifacts/
+samples/
+*.log
+
+# 백업·캐시
+backups/
+*.bak_*
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/
+*.zip
+secrets.yaml
